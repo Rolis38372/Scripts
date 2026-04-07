@@ -1,0 +1,225 @@
+local Players = game:GetService("Players")
+local LP = Players.LocalPlayer
+local RS = game:GetService("RunService")
+
+local Fake, Part, Noclip, PseudoAnchorLoop, btn
+local savedPos, savedCamCFrame, originalChar
+
+_G.invis = false
+
+local function updateBtn()
+    if btn then
+        if _G.invis then
+            btn.Text = "ON"
+            btn.BackgroundColor3 = Color3.fromRGB(0, 255, 0)
+        else
+            btn.Text = "OFF"
+            btn.BackgroundColor3 = Color3.fromRGB(255, 0, 0)
+        end
+    end
+end
+
+local function disable()
+    if PseudoAnchorLoop then PseudoAnchorLoop:Disconnect() PseudoAnchorLoop = nil end
+    if Noclip then Noclip:Disconnect() Noclip = nil end
+    
+    if Fake then
+        local fakeHRP = Fake:FindFirstChild("HumanoidRootPart")
+        if fakeHRP then
+            savedPos = fakeHRP.CFrame
+        end
+        local cam = workspace.CurrentCamera
+        if cam then
+            savedCamCFrame = cam.CFrame
+        end
+    end
+    
+    if originalChar and originalChar.Parent and savedPos then
+        local hrp = originalChar:FindFirstChild("HumanoidRootPart")
+        if hrp then
+            hrp.Anchored = false
+            hrp.CFrame = savedPos
+        end
+        
+        for _, v in pairs(originalChar:GetDescendants()) do
+            if v:IsA("BasePart") then
+                v.LocalTransparencyModifier = 0
+                v.CanCollide = true
+            elseif v:IsA("Decal") then
+                v.Transparency = 0
+            end
+        end
+        
+        local hum = originalChar:FindFirstChildOfClass("Humanoid")
+        if hum then
+            LP.Character = originalChar
+            workspace.CurrentCamera.CameraSubject = hum
+        end
+    end
+    
+    if savedCamCFrame then
+        local cam = workspace.CurrentCamera
+        if cam then
+            cam.CFrame = savedCamCFrame
+        end
+    end
+    
+    if Fake then
+        Fake:Destroy()
+        Fake = nil
+    end
+    
+    if Part then
+        Part:Destroy()
+        Part = nil
+    end
+    
+    _G.invis = false
+    updateBtn()
+end
+
+local function enable()
+    local char = LP.Character
+    if not char then return end
+    
+    originalChar = char
+    
+    disable()
+    
+    char = LP.Character
+    savedPos = char:GetPrimaryPartCFrame()
+    local hrp = char:WaitForChild("HumanoidRootPart")
+
+    Part = Instance.new("Part")
+    Part.Anchored = true
+    Part.Size = Vector3.new(200, 1, 200)
+    Part.CFrame = CFrame.new(0, 99999999, 0)
+    Part.CanCollide = true
+    Part.Transparency = 1
+    Part.Parent = workspace
+
+    char.Archivable = true
+    Fake = char:Clone()
+    Fake.Parent = workspace
+    
+    local fakeHRPnew = Fake:WaitForChild("HumanoidRootPart")
+    Fake.PrimaryPart = fakeHRPnew
+    Fake:SetPrimaryPartCFrame(savedPos)
+
+    for _, r in pairs(char:GetDescendants()) do
+        if r:IsA("BasePart") then
+            local f = Fake:FindFirstChild(r.Name, true)
+            if f and f:IsA("BasePart") then
+                if r.Transparency ~= 1 then
+                    f.Transparency = 0.5
+                end
+            end
+        elseif r:IsA("Decal") then
+            local f = Fake:FindFirstChild(r.Name, true)
+            if f and f:IsA("Decal") then
+                if r.Transparency ~= 1 then
+                    f.Transparency = 0.5
+                end
+            end
+        end
+    end
+
+    local fakeHRP = Fake:WaitForChild("HumanoidRootPart")
+    if hrp.Transparency ~= 1 then
+        fakeHRP.Transparency = 0.5
+    end
+    fakeHRP.CanCollide = false
+    fakeHRP.Anchored = false
+
+    if Fake:FindFirstChild("Humanoid") then
+        Fake.Humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+    end
+
+    for _, v in pairs(Fake:GetChildren()) do
+        if v:IsA("LocalScript") then v.Disabled = false end
+    end
+
+    char:SetPrimaryPartCFrame(CFrame.new(0, 99999999, 0))
+
+    local PseudoAnchor = char:WaitForChild("HumanoidRootPart")
+    PseudoAnchor.Anchored = true
+    PseudoAnchorLoop = RS.RenderStepped:Connect(function()
+        if PseudoAnchor and PseudoAnchor.Parent then
+            PseudoAnchor.CFrame = CFrame.new(0, 99999999, 0)
+        end
+    end)
+
+    for _, v in pairs(char:GetDescendants()) do
+        if v:IsA("BasePart") then
+            v.LocalTransparencyModifier = 1
+        elseif v:IsA("Decal") then
+            v.Transparency = 1
+        end
+    end
+
+    Noclip = RS.Stepped:Connect(function()
+        if char and char.Parent then
+            for _, p in pairs(char:GetDescendants()) do
+                if p:IsA("BasePart") then p.CanCollide = false end
+            end
+        end
+    end)
+
+    LP.Character = Fake
+    workspace.CurrentCamera.CameraSubject = Fake:WaitForChild("Humanoid")
+
+    char:WaitForChild("Humanoid").Died:Connect(function()
+        disable()
+    end)
+    
+    _G.invis = true
+    updateBtn()
+end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "InvisBtn"
+gui.ResetOnSpawn = false
+gui.Parent = game:GetService("CoreGui")
+
+btn = Instance.new("TextButton")
+btn.Size = UDim2.new(0, 100, 0, 50)
+btn.Position = UDim2.new(0.5, -50, 0, 10)
+btn.Text = "OFF"
+btn.BackgroundColor3 = Color3.fromRGB(255, 0, 0)
+btn.TextColor3 = Color3.new(1, 1, 1)
+btn.TextSize = 20
+btn.Font = Enum.Font.GothamBold
+btn.Parent = gui
+
+btn.Draggable = true
+
+local isDragging = false
+local dragStart = nil
+
+btn.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        isDragging = false
+        dragStart = input.Position
+    end
+end)
+
+btn.InputChanged:Connect(function(input)
+    if (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) and dragStart then
+        local dist = (input.Position - dragStart).Magnitude
+        if dist > 5 then
+            isDragging = true
+        end
+    end
+end)
+
+btn.InputEnded:Connect(function(input)
+    if (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) and not isDragging then
+        if _G.invis then
+            disable()
+        else
+            enable()
+        end
+    end
+    isDragging = false
+    dragStart = nil
+end)
